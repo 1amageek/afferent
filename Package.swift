@@ -11,13 +11,22 @@ let package = Package(
         .visionOS(.v1)
     ],
     products: [
-        .library(name: "Afferent", targets: ["Afferent"])
+        .library(name: "Afferent", targets: ["Afferent"]),
+        .library(name: "Thalamus", targets: ["Thalamus"])
     ],
     targets: [
         .target(name: "Afferent"),
+        .target(
+            name: "Thalamus",
+            dependencies: ["Afferent"]
+        ),
         .testTarget(
             name: "AfferentConformanceTests",
             dependencies: ["Afferent"]
+        ),
+        .testTarget(
+            name: "ThalamusTests",
+            dependencies: ["Thalamus", "Afferent"]
         )
     ]
 )

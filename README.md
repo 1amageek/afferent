@@ -30,6 +30,11 @@ rationale.
 │  Afferent contract                                     │
 │  Stimulus value · capability declarations              │
 └──────────────────────────┬─────────────────────────────┘
+                           │  Stimulus
+┌──────────────────────────▼─────────────────────────────┐
+│  Thalamus  (optional modality-matched relay)           │
+│  fans out by mediaType match · contract is unchanged   │
+└──────────────────────────┬─────────────────────────────┘
                            │  trigger(_:)
 ┌──────────────────────────▼─────────────────────────────┐
 │  Triggerable                                           │
@@ -40,17 +45,27 @@ rationale.
 
 ## Surface
 
+The package vends two library products:
+
+**`Afferent`** — the contract, four types only:
+
 - `Stimulus` — `(id, mediaType, data, observedAt, metadata)`
 - `StimulusSource` — `emittedMediaTypes` capability + `stimuli()` stream + `shutdown()`
 - `Triggerable` — `acceptedMediaTypes` capability + `trigger(_:)`
 - `AfferentError.mediaTypeNotAccepted(String)`
 
+**`Thalamus`** — an optional reference relay built on `Afferent`:
+
+- `Thalamus<Source: StimulusSource>` — `init(source:routes:onError:)` + `run()` + `shutdown()`
+
 That is the entire public API.
 
 `StimulusSource` is the emitter-side contract; `Triggerable` is the
-receiver-side contract. A consumer composes one or more sources into a
-single stream and routes each stimulus to a `Triggerable` whose
-`acceptedMediaTypes` covers the stimulus's `mediaType`.
+receiver-side contract. A consumer either composes the two by hand,
+or uses `Thalamus` for the common case of *deliver every stimulus to
+every triggerable whose `acceptedMediaTypes` contains its
+`mediaType`*. The contract itself never routes — see
+[PHILOSOPHY §5.5](PHILOSOPHY.md#55-what-about-thalamus).
 
 ## Install
 
@@ -64,7 +79,9 @@ targets: [
     .target(
         name: "YourTarget",
         dependencies: [
-            .product(name: "Afferent", package: "afferent")
+            .product(name: "Afferent", package: "afferent"),
+            // Optional — only if you want the modality-matched relay
+            .product(name: "Thalamus", package: "afferent")
         ]
     )
 ]
@@ -132,6 +149,24 @@ for try await stimulus in source.stimuli() {
     }
 }
 ```
+
+If you would rather not write the matching loop yourself, hand the
+same source and one or more triggerables to `Thalamus`:
+
+```swift
+import Thalamus
+
+let relay = Thalamus(
+    source: OneShotSource(payload: Data("hello".utf8)),
+    routes: [MyInterpreter()]
+)
+try await relay.run()  // returns when the source's stream finishes
+```
+
+`Thalamus` performs modality-matched fan-out only — it holds no
+queue, no priority lanes, and no wakefulness state. See
+[PHILOSOPHY §5.5](PHILOSOPHY.md#55-what-about-thalamus) for why the
+relay is split out as a separate library product.
 
 ## Design invariants
 

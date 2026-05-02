@@ -28,32 +28,47 @@ different package.
                           │
                           │  afferent
                           ▼
-       ┌─────────────────────────────────────┐
-       │                                     │
-       ▼                                     ▼
-┌─────────────┐                       ┌─────────────┐
-│ cerebellum  │                       │   cortex    │
-│  (reflex)   │                       │ (interpret) │
-└─────────────┘                       └─────────────┘
+              ┌────────────────────────┐
+              │  thalamic relay        │   modality-specific
+              │  (LGN / MGN / VPN …)   │   nuclei route by type
+              └───────────┬────────────┘
+                          │  thalamocortical afferent
+              ┌───────────┴────────────┐
+              ▼                        ▼
+       ┌─────────────┐         ┌─────────────┐
+       │ cerebellum  │         │   cortex    │
+       │  (reflex)   │         │ (interpret) │
+       └─────────────┘         └─────────────┘
 ```
 
 A peripheral signal in a vertebrate body does not travel a single
-linear path. The same afferent volley reaches **two destinations in
-parallel**:
+linear path. With the exception of olfaction, every sensory modality
+passes through the **thalamus**, whose modality-specific nuclei (the
+lateral geniculate nucleus for vision, the medial geniculate nucleus
+for audition, the ventral posterior nucleus for somatosensation)
+project to their corresponding cortical areas. The cerebellar /
+brainstem reflex pathway also draws from the same afferent volley, in
+parallel, without symbolic interpretation.
 
-- the **cerebellum / brainstem**, which produces a fast, low-level
-  reflexive response without conscious interpretation;
-- the **cortex**, which can interpret the signal symbolically, name
-  it, and decide on an action.
+Two properties of this anatomy are load-bearing for the package:
 
-There is no central scheduler choosing one destination over the
-other. The signal simply goes to both.
+- "Afferent" is a **direction**, not a single structure. The
+  thalamocortical projection is itself afferent — signals continue to
+  travel *toward* higher centres at every stage. Anything that
+  carries a `Stimulus` toward an interpreter, including a relay node,
+  is part of the afferent layer.
+- There is no central scheduler choosing one destination over the
+  other. The thalamus relays *by modality match*, not by priority.
+  The cerebellar pathway and the cortical pathway both fire from the
+  same volley.
 
-Afferent the package preserves this property. A `Stimulus` is not
-*routed* by the package — it is *delivered to whichever receivers can
-accept it*. A reflex consumer (low-latency, no language) and a
+Afferent the package preserves both properties. A `Stimulus` is not
+*routed* by the contract — it is *delivered to whichever receivers
+can accept it*. A reflex consumer (low-latency, no language) and a
 language-model consumer (high-level, symbolic) can subscribe to the
-same source and each will receive the stimulus in its own time.
+same source and each will receive the stimulus in its own time. The
+optional `Thalamus` helper (§5.5) is a concrete implementation of the
+modality-match relay; using it is never required by the contract.
 
 ## 3. Why a contract, not a bus
 
@@ -154,6 +169,28 @@ trigger contract must not pretend to know.
 Each "not" is a feature, not an omission. The package becomes useful
 because it stays small.
 
+### 5.5 What about Thalamus?
+
+The repository ships a second library product called `Thalamus`. It
+is **not** part of the contract. It is an optional reference relay
+that pulls from a single `StimulusSource` and dispatches each
+`Stimulus` to every `Triggerable` whose `acceptedMediaTypes` contains
+the stimulus's `mediaType` — modality-matched fan-out, modelled on
+the thalamic relay nuclei.
+
+| Question | Answer |
+|---|---|
+| Does the Afferent contract route? | No. The four types in §4 stay router-free. |
+| Why include `Thalamus` then? | Most consumers want the same modality-match loop; shipping one well-tested implementation prevents fragmented re-invention. |
+| Why is `Thalamus` inside the same package? | Anatomically, the thalamocortical projection is itself afferent. A modality relay belongs to the afferent layer, not above it. |
+| Can I skip `Thalamus`? | Yes. Custom dispatch (parallel fan-out, priority queues, hand-written matching) is fully supported — call `Triggerable.trigger(_:)` directly. |
+| Does `Thalamus` break the "no central scheduler" rule? | No. It performs no priority arbitration, holds no queue, and has no wakefulness state. It is a pure modality matcher with fail-fast or observe-and-continue error handling. |
+
+The split between `Afferent` and `Thalamus` is the same split as
+between *the afferent direction* and *one specific relay structure*:
+the contract is about direction, the library is one realisation of a
+relay along that direction.
+
 ## 6. Composition
 
 Because the contract is small, it composes freely.
@@ -196,6 +233,7 @@ classical-language origin:
 | Name | Root | Layer |
 |---|---|---|
 | **Afferent** | Latin *afferre*, *to carry toward* | inbound trigger contract (this package) |
+| **Thalamus** | Greek *thalamos*, *inner chamber* | optional modality-matched relay (this package) |
 | **Symbio** | Greek *syn-bios*, *living together* | cooperative coordination above the trigger layer |
 | **Sentient** | Latin *sentire*, *to feel through senses* | research project for a foundation model that interprets non-visual modalities |
 
